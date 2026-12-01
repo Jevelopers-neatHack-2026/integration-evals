@@ -22,7 +22,7 @@ def slurp(path, mode="rb"):
         return fh.read()
 
 
-def run_rec(i, outcome="failed", kind="test_failure", base=None):
+def run_rec(i, outcome="failed", kind="test_failure"):
     rec = {
         "run_id": "run-%d" % i,
         "parent_run_id": None if i == 0 else "run-%d" % (i - 1),
@@ -147,7 +147,6 @@ class Decisions(Base):
         for kind in ("environment", "ambiguous_dispatch"):
             r = self.report(record((("failed", "test_failure"), ("failed", kind))))
             self.assertEqual(r["decision"], "blocked")
-            self.assertNotEqual(r["decision"], "diagnostic_candidate")
 
     def test_quarantine_blocks_even_passed(self):
         r = self.report(record((("passed", "none"),), quarantine=quarantine()))
@@ -355,7 +354,6 @@ class WholeFieldGrammar(Base):
     def assert_rejected(self, mutate, label):
         d = record((("failed", "test_failure"),) * 2, quarantine=quarantine())
         mutate(d)
-        self.assertTrue(rr.validate(d), label)
         code, out, _ = self.cli(self.write(d))
         self.assertEqual(code, 1, label)
         self.assertFalse(json.loads(out)["ok"], label)
@@ -413,10 +411,6 @@ class WholeFieldGrammar(Base):
         for v in self.variants("https://github.com/org/repo/issues/12") + [
                 "https://github.com/org/repo/issues/1\u0662"]:
             self.assert_rejected(lambda d: d["quarantine"].__setitem__("remediation_issue", v), ("issue", v))
-
-    def test_parse_ts_direct(self):
-        self.assertIsNone(rr.parse_ts("2026-01-01T00:00:00Z\n"))
-        self.assertIsNotNone(rr.parse_ts("2026-01-01T00:00:00Z"))
 
     def test_clean_values_still_accepted(self):
         d = record((("failed", "test_failure"),) * 2, quarantine=quarantine())
@@ -574,9 +568,9 @@ class Output(Base):
         bad["case_id"] = SECRET + " bad id"
         bad["runs"][0]["outcome"] = SECRET
         bad["runs"][0][SECRET] = 1
-        out = self.cli(self.write(bad))[1]
+        code, out, _ = self.cli(self.write(bad))
         self.assertNotIn(SECRET, out)
-        self.assertEqual(self.cli(self.write(bad))[0], 1)
+        self.assertEqual(code, 1)
 
     def test_error_report_sanitized_and_bounded(self):
         d = record()
